@@ -14,14 +14,36 @@ GRAY=$'\033[90m'; YELLOW=$'\033[33m'; RED=$'\033[31m'; DIM=$'\033[2m'; RST=$'\03
 # "-" marks an absent value: rate_limits only appears after the first API
 # response (and each window can be missing on its own), and context percentage
 # can be null early in a session.
-IFS=$'\t' read -r MODEL CTX FIVE RESETS_AT WEEK < <(jq -r '[
+#
+# The last field says whether an auto-compact window is in effect. Since Claude
+# Code 2.1.336, used_percentage counts against that window (400K on most 1M
+# models) instead of the model's full context window. The JSON has no field for
+# it, so it is inferred: used_percentage is round(total_input_tokens * 100 /
+# window), and when the same tokens over context_window_size fall below that
+# rounding range, the window must be smaller than the context window. Auto-compact
+# off, or a window as large as the context window, gives 0.
+IFS=$'\t' read -r MODEL CTX FIVE RESETS_AT WEEK AUTOCOMPACT < <(jq -r '[
   (.model.display_name // "?"),
   (.context_window.used_percentage // 0 | floor),
   (.rate_limits.five_hour.used_percentage | if . == null then "-" else floor end),
   (.rate_limits.five_hour.resets_at // "-"),
-  (.rate_limits.seven_day.used_percentage | if . == null then "-" else floor end)
+  (.rate_limits.seven_day.used_percentage | if . == null then "-" else floor end),
+  (.context_window as $c
+   | if $c.used_percentage != null and ($c.context_window_size // 0) > 0
+        and ($c.total_input_tokens // 0) > 0
+        and $c.total_input_tokens * 200 < (2 * $c.used_percentage - 1) * $c.context_window_size
+     then 1 else 0 end)
 ] | @tsv' <<<"$input" 2>/dev/null)
 MODEL=${MODEL:-?}; CTX=${CTX:-0}; FIVE=${FIVE:--}; RESETS_AT=${RESETS_AT:--}; WEEK=${WEEK:--}
+
+# ctx warning thresholds (yellow, red). Against an auto-compact window, compaction
+# only runs at about 92% of it, so the warnings sit just before that. Against the
+# full context window they stay early: a filling window is worth acting on sooner.
+if [[ ${AUTOCOMPACT:-0} == 1 ]]; then
+  CTX_YELLOW=80; CTX_RED=90
+else
+  CTX_YELLOW=50; CTX_RED=70
+fi
 
 # tint PCT [YELLOW_AT RED_AT] -> yellow from YELLOW_AT, red from RED_AT; empty
 # below that (gray bar, plain number). Defaults to 75/90, the rate limits' thresholds.
@@ -94,4 +116,4 @@ else
   week_part="7d $(meter "$WEEK" 0)"   # width 0: percentage only
 fi
 
-printf '%s%sctx %s%s%s%s%s\n' "$MODEL" "$SEP" "$(meter "$CTX" "$width" 50 70)" "$SEP" "$five_part" "$SEP" "$week_part"
+printf '%s%sctx %s%s%s%s%s\n' "$MODEL" "$SEP" "$(meter "$CTX" "$width" "$CTX_YELLOW" "$CTX_RED")" "$SEP" "$five_part" "$SEP" "$week_part"

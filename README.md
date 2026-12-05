@@ -8,7 +8,9 @@ Fable 5.1 │ ctx ▓▓░░░░░░░░░░░░░░░░░ 12% 
 ```
 
 - **Model** currently in use
-- **ctx**: share of the context window used
+- **ctx**: share of the context used, as Claude Code reports it: of the auto-compact window
+  when one is in effect (400K on most 1M models, since Claude Code 2.1.336), otherwise of the
+  model's full context window
 - **5h**: share of the 5-hour usage limit consumed, and the time the window resets
   (shows `--` until the first response of a session)
 - **7d**: share of the weekly usage limit consumed, as a bare percentage with no bar so it
@@ -16,8 +18,17 @@ Fable 5.1 │ ctx ▓▓░░░░░░░░░░░░░░░░░ 12% 
 
 The bars stretch to fill the terminal width. Below 5 blocks each they are dropped
 (`Fable 5.1 │ ctx 12% │ 5h 23% ↻ 16:40 │ 7d 41%`), and on very narrow terminals the reset time goes too.
-Bars are gray until they warn you. The ctx bar turns yellow from 50% and red from 70%
-(a filling context window is worth acting on early); the 5h bar and the 7d figure turn yellow from 75% and red from 90%.
+Bars are gray until they warn you. The 5h bar and the 7d figure turn yellow from 75% and red from 90%.
+The ctx bar depends on what its percentage is measured against:
+
+- **of an auto-compact window**: yellow from 80%, red from 90%. Claude Code compacts on its own
+  at about 92% of that window, so the warning sits just before it.
+- **of the full context window** (auto-compact off, or a window as large as the context
+  window): yellow from 50%, red from 70%, because a filling context window is worth acting on early.
+
+The status line JSON has no field that says which case applies, so the script works it out:
+it compares `used_percentage` with `total_input_tokens / context_window_size`, and a
+`used_percentage` that is higher means a smaller auto-compact window is in effect.
 
 ## Subagent rows
 
