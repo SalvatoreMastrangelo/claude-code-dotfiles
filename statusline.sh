@@ -7,6 +7,14 @@
 MIN_BAR=5   # narrowest useful bar; anything smaller falls back to the compact form
 MARGIN=4    # columns left free for Claude Code's own indentation around the row
 
+# A /buddy pet sits to the right of the prompt and of this row, but COLUMNS still
+# reports the whole terminal. Measured on Claude Code 2.1.356; on a terminal smaller
+# than this the pet moves above the prompt and takes no columns.
+BUDDY_COLS=14
+BUDDY_MIN_COLUMNS=100
+BUDDY_MIN_LINES=24
+BUDDY_UNTIL=1799020800   # 2027-01-04 00:00 UTC: buddies leave the prompt after January 3
+
 input=$(cat)
 
 GRAY=$'\033[90m'; YELLOW=$'\033[33m'; RED=$'\033[31m'; DIM=$'\033[2m'; RST=$'\033[0m'
@@ -73,6 +81,16 @@ clock() {
   esac 2>/dev/null
 }
 
+# buddy_beside_prompt -> succeeds when a pet is taking columns from this row. The
+# session JSON does not mention it, so this reads the file /buddy keeps its choice
+# in: "none" means turned off, and with no choice saved a hatched buddy still shows.
+buddy_beside_prompt() {
+  (( ${COLUMNS:-80} >= BUDDY_MIN_COLUMNS && ${LINES:-0} >= BUDDY_MIN_LINES )) || return 1
+  (( $(date +%s) < BUDDY_UNTIL )) || return 1
+  jq -e 'any(.accounts[]?; if .active then .active != "none" else (.hatches // {}) != {} end)' \
+    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/cc-plugin-buddy/buddies.json" >/dev/null 2>&1
+}
+
 RESET_TIME=""
 [[ $FIVE != "-" && $RESETS_AT != "-" ]] && RESET_TIME=$(clock "$RESETS_AT")
 
@@ -97,6 +115,7 @@ fi
 
 # Split what is left of the row between the bars (each costs its width + a space)
 avail=$(( ${COLUMNS:-80} - MARGIN - len ))
+buddy_beside_prompt && (( avail -= BUDDY_COLS ))
 width=$(( avail / bars - 1 ))
 if (( width < MIN_BAR )); then
   width=0

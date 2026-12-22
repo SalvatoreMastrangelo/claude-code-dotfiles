@@ -30,6 +30,15 @@ The status line JSON has no field that says which case applies, so the script wo
 it compares `used_percentage` with `total_input_tokens / context_window_size`, and a
 `used_percentage` that is higher means a smaller auto-compact window is in effect.
 
+## Buddies
+
+A `/buddy` pet sits to the right of the prompt and takes 14 columns from the status line, but
+Claude Code still passes the full terminal width in `COLUMNS`, so the end of the line was cut off
+with `…`. The script leaves those columns free when a pet is there: a terminal of at least
+100x24 (on a smaller one the pet moves above the prompt), a buddy that is not turned off in
+`~/.claude/cc-plugin-buddy/buddies.json`, and a date up to January 3, 2027 UTC, when buddies
+leave the prompt. The sizes were measured on Claude Code 2.1.356.
+
 ## Subagent rows
 
 `subagent-statusline.sh` adds the model to each row of the agent panel below the prompt,
@@ -73,6 +82,8 @@ At the top of `statusline.sh`:
 
 - `MIN_BAR`: narrowest bar before falling back to the compact form
 - `MARGIN`: columns left free for Claude Code's own indentation; raise it if the line wraps
+- `BUDDY_COLS`, `BUDDY_MIN_COLUMNS`, `BUDDY_MIN_LINES`, `BUDDY_UNTIL`: the room a buddy takes, the
+  smallest terminal where it takes it, and when it stops
 
 ## Uninstall
 
